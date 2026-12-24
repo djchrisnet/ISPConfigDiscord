@@ -27,7 +27,7 @@ Languages: English, German, French, Spanish, Italian, Dutch, Portuguese, Polish.
 ## Installation
 
 ```
-unzip ISPConfigDiscord-1.2.0.zip -d /usr/local/ispconfig/extensions/
+unzip ISPConfigDiscord-1.2.2.zip -d /usr/local/ispconfig/extensions/
 ispc extension enable discord
 ```
 
@@ -48,7 +48,7 @@ The mention field accepts `@here`, `@everyone` or a role as `<@&ROLE_ID>`.
 ## Update
 
 ```
-unzip -o ISPConfigDiscord-1.2.0.zip -d /usr/local/ispconfig/extensions/
+unzip -o ISPConfigDiscord-1.2.2.zip -d /usr/local/ispconfig/extensions/
 ispc extension enable discord
 ```
 
@@ -65,5 +65,6 @@ Removes all files and database tables.
 ## Notes
 
 * Checks run every 5 minutes via the ISPConfig cron.
+* Undelivered alerts are kept and retried. If Discord rejects the webhook (HTTP 401, 403, 404), sending pauses for 24 hours. A new URL or a successful test message ends the pause.
 * The panel's Extension Installer lists only extensions from the official repository. Use `ispc extension list` to see the status.
 * Manual run: `php /usr/local/ispconfig/server/cron_debug.php --cronjob=950-discord_monitor.inc.php`

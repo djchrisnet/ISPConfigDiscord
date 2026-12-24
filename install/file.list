@@ -1,4 +1,5 @@
 d:interface/menu:interface/web/admin/lib/menu.d
 c:interface/discord:interface/web/discord
+c:interface/discord/lib/lang:server/lib/discord_lang
 c:interface/menu/discord.menu.php:interface/web/admin/lib/menu.d/discord.menu.php
 c:server/cron/950-discord_monitor.inc.php:server/lib/classes/cron.d/950-discord_monitor.inc.php

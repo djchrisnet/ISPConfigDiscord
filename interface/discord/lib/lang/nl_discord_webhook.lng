@@ -23,6 +23,7 @@ $wb['btn_test_txt'] = 'Testbericht versturen';
 $wb['btn_back_txt'] = 'Terug';
 $wb['webhook_url_error_regex'] = 'Ongeldige Discord webhook URL.';
 $wb['mention_error_regex'] = 'Toegestaan: @everyone, @here of <@&ROL_ID>.';
+$wb['bot_name_error_regex'] = 'Naam afzender: maximaal 80 tekens, zonder "discord" of "clyde" (niet toegestaan door Discord).';
 $wb['reminder_hours_error_int'] = 'Voer een geheel getal in.';
 $wb['test_head_txt'] = 'Discord testbericht';
 $wb['test_ok_txt'] = 'Testbericht verstuurd.';

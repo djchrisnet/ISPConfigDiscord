@@ -23,6 +23,7 @@ $wb['btn_test_txt'] = 'Wyślij wiadomość testową';
 $wb['btn_back_txt'] = 'Wstecz';
 $wb['webhook_url_error_regex'] = 'Nieprawidłowy adres URL webhooka Discord.';
 $wb['mention_error_regex'] = 'Dozwolone: @everyone, @here lub <@&ID_ROLI>.';
+$wb['bot_name_error_regex'] = 'Nazwa nadawcy: maksymalnie 80 znaków, bez "discord" i "clyde" (niedozwolone przez Discord).';
 $wb['reminder_hours_error_int'] = 'Podaj liczbę całkowitą.';
 $wb['test_head_txt'] = 'Wiadomość testowa Discord';
 $wb['test_ok_txt'] = 'Wiadomość testowa została wysłana.';

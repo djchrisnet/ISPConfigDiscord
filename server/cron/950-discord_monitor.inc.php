@@ -9,7 +9,10 @@ class cronjob_discord_monitor extends cronjob {
 	protected $_run_at_new = true;
 
 	private $cfg;
-	private $embeds = array();
+	private $queue = array();
+	private $wait = 0;
+	private $waited = 0;
+	private $pause = 0;
 	private $now;
 	private $latest_ispc = '';
 	private $wb = array();
@@ -38,7 +41,7 @@ class cronjob_discord_monitor extends cronjob {
 			if(is_array($servers)) {
 				foreach($servers as $srv) $this->checkServer((int)$srv['server_id'], $srv['server_name']);
 			}
-			foreach(array_chunk($this->embeds, 10) as $chunk) $this->send($chunk);
+			$this->deliver();
 		}
 
 		parent::onRunJob();
@@ -63,7 +66,7 @@ class cronjob_discord_monitor extends cronjob {
 		// Services: 1 = up, 0 = down, -1 = not installed
 		if($c['check_services'] == 'y' && ($row = $this->latest($sid, 'services')) && is_array($row['data'])) {
 			foreach($this->service_names as $k => $label) {
-				if(!isset($row['data'][$k]) || (int)$row['data'][$k] == -1) continue;
+				if(!isset($row['data'][$k]) || !is_scalar($row['data'][$k]) || (int)$row['data'][$k] == -1) continue;
 				$up = (int)$row['data'][$k] == 1;
 				$v = array('{service}' => $label);
 				$this->evaluate($sid, $sn, 'svc_'.$k, $up ? 'ok' : 'critical', $this->t('title_service', $v),
@@ -75,7 +78,7 @@ class cronjob_discord_monitor extends cronjob {
 		if($c['check_raid'] == 'y' && ($row = $this->latest($sid, 'raid_state'))) {
 			$lvl = $this->level($row['state']);
 			$this->evaluate($sid, $sn, 'raid', $lvl, $this->t($lvl == 'info' ? 'title_raid_sync' : 'title_raid'),
-				$lvl == 'ok' ? $this->t('msg_raid_ok') : "```\n".$this->output($row)."\n```");
+				$lvl == 'ok' ? $this->t('msg_raid_ok') : $this->code($this->output($row)));
 		}
 
 		// OS updates
@@ -85,7 +88,7 @@ class cronjob_discord_monitor extends cronjob {
 			$out = $this->output($row);
 			$n = preg_match_all('/^Inst /m', $out);
 			$this->evaluate($sid, $sn, 'updates', $lvl, $this->t('title_updates'),
-				$lvl == 'ok' ? $this->t('msg_updates_ok') : ($n ? $this->t('msg_updates_count', array('{count}' => $n))."\n" : '')."```\n".$out."\n```");
+				$lvl == 'ok' ? $this->t('msg_updates_ok') : ($n ? $this->t('msg_updates_count', array('{count}' => $n))."\n" : '').$this->code($out));
 		}
 
 		// Disk usage
@@ -95,7 +98,7 @@ class cronjob_discord_monitor extends cronjob {
 			$lines = array();
 			if(is_array($row['data'])) {
 				foreach($row['data'] as $d) {
-					if(is_array($d) && isset($d['percent'], $d['mounted']) && (int)$d['percent'] >= 80) $lines[] = $this->t('msg_disk_line', array('{mount}' => $d['mounted'], '{percent}' => $d['percent']));
+					if(is_array($d) && isset($d['percent'], $d['mounted']) && is_scalar($d['percent']) && is_scalar($d['mounted']) && (int)$d['percent'] >= 80) $lines[] = $this->t('msg_disk_line', array('{mount}' => $d['mounted'], '{percent}' => $d['percent']));
 				}
 			}
 			$this->evaluate($sid, $sn, 'disk', $lvl, $this->t('title_disk'),
@@ -103,7 +106,7 @@ class cronjob_discord_monitor extends cronjob {
 		}
 
 		// ISPConfig version
-		if($c['check_ispc'] == 'y' && $this->latest_ispc != '' && ($row = $this->latest($sid, 'ispc_info')) && !empty($row['data']['version'])) {
+		if($c['check_ispc'] == 'y' && $this->latest_ispc != '' && ($row = $this->latest($sid, 'ispc_info')) && is_array($row['data']) && !empty($row['data']['version']) && is_string($row['data']['version'])) {
 			$inst = $row['data']['version'];
 			$old = version_compare($this->latest_ispc, $inst, '>');
 			$v = array('{installed}' => $inst, '{latest}' => $this->latest_ispc);
@@ -115,7 +118,7 @@ class cronjob_discord_monitor extends cronjob {
 		if($c['check_mailq'] == 'y' && ($row = $this->latest($sid, 'mailq'))) {
 			$lvl = $this->level($row['state']);
 			if($lvl == 'info') $lvl = 'ok';
-			$cnt = (is_array($row['data']) && isset($row['data']['requests'])) ? (int)$row['data']['requests'] : 0;
+			$cnt = (is_array($row['data']) && isset($row['data']['requests']) && is_scalar($row['data']['requests'])) ? (int)$row['data']['requests'] : 0;
 			$this->evaluate($sid, $sn, 'mailq', $lvl, $this->t('title_mailq'),
 				$this->t($lvl == 'ok' ? 'msg_mailq_ok' : 'msg_mailq', array('{count}' => $cnt)));
 		}
@@ -158,6 +161,7 @@ class cronjob_discord_monitor extends cronjob {
 		$reminder = max(0, (int)$this->cfg['reminder_hours']) * 3600;
 
 		$notify = false;
+		$item = null;
 		if($level != 'ok') {
 			if($old['state'] != $level) {
 				$notify = true;
@@ -165,22 +169,25 @@ class cronjob_discord_monitor extends cronjob {
 				$notify = true;
 				$title = $this->t('prefix_reminder').' '.$title;
 			}
-			if($notify) $this->embeds[] = $this->embed($title, $text, $level, $sn);
+			if($notify) $item = $this->embed($title, $text, $level, $sn);
 		} elseif($old['state'] != 'ok') {
-			if($this->cfg['notify_recovery'] == 'y') $this->embeds[] = $this->embed($this->t('prefix_resolved').' '.$title, $text, 'ok', $sn);
+			if($this->cfg['notify_recovery'] == 'y') $item = $this->embed($this->t('prefix_resolved').' '.$title, $text, 'ok', $sn);
 			$notify = true;
 		}
 
-		$app->db->query("REPLACE INTO `discord_webhook_state` (`server_id`, `check_key`, `state`, `last_notified`) VALUES (?, ?, ?, ?)",
-			$sid, $key, $level, $notify ? $this->now : (int)$old['last_notified']);
+		if($item) {
+			$this->queue[] = array('embed' => $item, 'sid' => $sid, 'key' => $key, 'level' => $level);
+			return;
+		}
+		$this->saveState($sid, $key, $level, $notify ? $this->now : (int)$old['last_notified']);
 	}
 
 
 	/**
-	 * Messages share the panel language files, English is the fallback.
+	 * Root must not include files the panel user can write, so this is a separate copy. English is the fallback.
 	 */
 	private function loadLanguage($lang) {
-		$dir = '/usr/local/ispconfig/interface/web/discord/lib/lang/';
+		$dir = '/usr/local/ispconfig/server/lib/discord_lang/';
 		$wb = array();
 		include $dir.'en_discord_webhook.lng';
 		if(preg_match('/^[a-z]{2}$/', (string)$lang) && $lang != 'en' && is_file($dir.$lang.'_discord_webhook.lng')) {
@@ -213,16 +220,16 @@ class cronjob_discord_monitor extends cronjob {
 	private function output($row) {
 		$d = $row['data'];
 		if(is_array($d) && isset($d['output'])) $d = $d['output'];
-		if(is_array($d)) $d = implode("\n", $d);
-		return trim((string)$d);
+		if(is_array($d)) $d = implode("\n", array_filter($d, 'is_scalar'));
+		return is_scalar($d) ? trim((string)$d) : '';
 	}
 
 	private function embed($title, $text, $level, $server) {
 		$colors = array('critical' => 0xE74C3C, 'warning' => 0xE67E22, 'info' => 0x3498DB, 'ok' => 0x2ECC71);
 		$icons = array('critical' => "\u{1F534}", 'warning' => "\u{1F7E0}", 'info' => "\u{1F535}", 'ok' => "\u{1F7E2}");
-		if(mb_strlen($text) > 3500) $text = mb_substr($text, 0, 3500)."\n...";
+		if(mb_strlen($text, 'UTF-8') > 3500) $text = mb_substr($text, 0, 3500, 'UTF-8')."\n...";
 		return array(
-			'title' => $icons[$level].' '.$title,
+			'title' => mb_substr($icons[$level].' '.$title, 0, 250, 'UTF-8'),
 			'description' => $text,
 			'color' => $colors[$level],
 			'footer' => array('text' => 'ISPConfig • '.$server),
@@ -230,39 +237,156 @@ class cronjob_discord_monitor extends cronjob {
 		);
 	}
 
-	private function send($embeds) {
+	/**
+	 * Send the queue and save each state only after Discord accepted it. The rest is retried on the next run.
+	 */
+	private function deliver() {
 		global $app;
 
-		$payload = array('username' => $this->cfg['bot_name'] != '' ? $this->cfg['bot_name'] : 'ISPConfig Monitor', 'embeds' => $embeds);
+		if(!$this->queue) return;
+
+		$url_id = substr(sha1($this->cfg['webhook_url']), 0, 20);
+		$pause = $app->db->queryOneRecord("SELECT `state`, `last_notified` FROM `discord_webhook_state` WHERE `server_id` = 0 AND `check_key` = 'webhook_pause'");
+		if(is_array($pause) && $pause['state'] == $url_id && (int)$pause['last_notified'] > $this->now) return;
+
+		foreach($this->batches($this->queue) as $batch) {
+			if(!$this->sendBatch($batch)) break;
+		}
+		if($this->pause > 0) {
+			$app->db->query("REPLACE INTO `discord_webhook_state` (`server_id`, `check_key`, `state`, `last_notified`) VALUES (0, 'webhook_pause', ?, ?)", $url_id, time() + $this->pause);
+		}
+	}
+
+	/**
+	 * Discord limits per message: 10 embeds and 6000 characters over all embeds.
+	 */
+	private function batches($queue) {
+		$batches = array();
+		$batch = array();
+		$size = 0;
+		foreach($queue as $item) {
+			$e = $item['embed'];
+			$len = $this->len($e['title']) + $this->len($e['description']) + $this->len($e['footer']['text']);
+			if($batch && (count($batch) >= 10 || $size + $len > 5900)) {
+				$batches[] = $batch;
+				$batch = array();
+				$size = 0;
+			}
+			$batch[] = $item;
+			$size += $len;
+		}
+		if($batch) $batches[] = $batch;
+		return $batches;
+	}
+
+	private function sendBatch($batch) {
+		global $app;
+
+		list($code, $res) = $this->post(array_column($batch, 'embed'));
+
+		if($code >= 200 && $code < 300) {
+			foreach($batch as $i) $this->saveState($i['sid'], $i['key'], $i['level'], $this->now);
+			return true;
+		}
+
+		if($code == 400) {
+			// One invalid embed rejects the whole message, so find it and drop only that one
+			if(count($batch) > 1) {
+				foreach($batch as $i) {
+					if(!$this->sendBatch(array($i))) return false;
+				}
+				return true;
+			}
+			$app->log('Discord Monitoring: message rejected (HTTP 400): '.$res, LOGLEVEL_WARN);
+			$this->saveState($batch[0]['sid'], $batch[0]['key'], $batch[0]['level'], $this->now);
+			return true;
+		}
+
+		// Webhook deleted or blocked: Discord asks not to keep calling it
+		if(in_array($code, array(401, 403, 404))) $this->pause = 86400;
+
+		$app->log('Discord Monitoring: webhook failed (HTTP '.$code.'): '.$res.($this->pause ? ' Next attempt in '.$this->pause.' seconds.' : ''), LOGLEVEL_WARN);
+		return false;
+	}
+
+	/**
+	 * Returns HTTP code and response. Waits at most 30 seconds per run for rate limits.
+	 */
+	private function post($embeds) {
+		// Discord rejects names containing "discord" or "clyde"
+		$name = trim((string)$this->cfg['bot_name']);
+		if($name == '' || preg_match('/discord|clyde/i', $name)) $name = 'ISPConfig Monitor';
+
+		$payload = array('username' => $name, 'embeds' => $embeds);
 		$mention = trim(html_entity_decode($this->cfg['mention'], ENT_QUOTES, 'UTF-8'));
 		if($mention != '') {
 			$payload['content'] = $mention;
 			$payload['allowed_mentions'] = array('parse' => array('everyone', 'roles', 'users'));
 		}
 
+		$code = 0;
+		$res = '';
 		for($try = 0; $try < 3; $try++) {
-			$ch = curl_init($this->cfg['webhook_url']);
+			if($this->wait > 0) {
+				if($this->waited + $this->wait > 30) {
+					$this->pause = (int)ceil($this->wait);
+					return array(429, 'rate limit');
+				}
+				usleep((int)($this->wait * 1000000));
+				$this->waited += $this->wait;
+				$this->wait = 0;
+			}
+
+			$headers = array();
+			// wait=true: Discord confirms that the message was really saved
+			$ch = curl_init($this->cfg['webhook_url'].'?wait=true');
 			curl_setopt_array($ch, array(
 				CURLOPT_POST => true,
 				CURLOPT_HTTPHEADER => array('Content-Type: application/json'),
-				CURLOPT_POSTFIELDS => json_encode($payload),
+				CURLOPT_POSTFIELDS => json_encode($payload, JSON_INVALID_UTF8_SUBSTITUTE),
 				CURLOPT_RETURNTRANSFER => true,
 				CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
 				CURLOPT_TIMEOUT => 15,
+				CURLOPT_HEADERFUNCTION => function($ch, $line) use (&$headers) {
+					$p = explode(':', $line, 2);
+					if(count($p) == 2) $headers[strtolower(trim($p[0]))] = trim($p[1]);
+					return strlen($line);
+				},
 			));
 			$res = curl_exec($ch);
-			$code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+			$code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+			if($res === false) $res = curl_error($ch);
 			if(PHP_VERSION_ID < 80000) curl_close($ch);
 
-			if($code >= 200 && $code < 300) return true;
-			if($code == 429) {
-				$j = json_decode((string)$res, true);
-				usleep((int)((isset($j['retry_after']) ? $j['retry_after'] : 1) * 1000000) + 100000);
-				continue;
+			if($code != 429) {
+				// Limit used up: wait before the next message instead of running into a 429
+				if(isset($headers['x-ratelimit-remaining'], $headers['x-ratelimit-reset-after']) && (int)$headers['x-ratelimit-remaining'] == 0) {
+					$this->wait = max(0, (float)$headers['x-ratelimit-reset-after']) + 0.1;
+				}
+				break;
 			}
-			$app->log('Discord Monitoring: webhook failed (HTTP '.$code.'): '.$res, LOGLEVEL_WARN);
-			return false;
+
+			$j = json_decode((string)$res, true);
+			$after = is_array($j) && isset($j['retry_after']) ? $j['retry_after'] : (isset($headers['retry-after']) ? $headers['retry-after'] : 1);
+			$this->wait = (is_numeric($after) ? max(0, (float)$after) : 1) + 0.1;
 		}
-		return false;
+		return array($code, mb_substr((string)$res, 0, 300, 'UTF-8'));
+	}
+
+	private function saveState($sid, $key, $level, $notified) {
+		global $app;
+		$app->db->query("REPLACE INTO `discord_webhook_state` (`server_id`, `check_key`, `state`, `last_notified`) VALUES (?, ?, ?, ?)", $sid, $key, $level, $notified);
+	}
+
+	// Upper bound of what Discord counts, emojis are counted twice
+	private function len($s) {
+		return (int)(strlen(mb_convert_encoding((string)$s, 'UTF-16LE', 'UTF-8')) / 2);
+	}
+
+	// Code block that the content cannot close
+	private function code($s) {
+		$s = str_replace('```', '` ` `', $s);
+		if(mb_strlen($s, 'UTF-8') > 3000) $s = mb_substr($s, 0, 3000, 'UTF-8')."\n...";
+		return "```\n".$s."\n```";
 	}
 }

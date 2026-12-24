@@ -4,6 +4,7 @@ require_once '../../lib/app.inc.php';
 
 $app->auth->check_module_permissions('admin');
 if (!$app->auth->is_admin()) die('Allowed for administrators only.');
+$app->auth->csrf_token_check();
 
 function discord_lang($lang) {
 	$wb = array();
@@ -20,8 +21,11 @@ if (!$cfg || $cfg['webhook_url'] === '') {
 	$msg = $ui['test_no_url_txt'];
 } else {
 	$txt = discord_lang($cfg['language']);
+	// Discord rejects names containing "discord" or "clyde"
+	$name = trim((string)$cfg['bot_name']);
+	if ($name === '' || preg_match('/discord|clyde/i', $name)) $name = 'ISPConfig Monitor';
 	$payload = array(
-		'username' => $cfg['bot_name'] ?: 'ISPConfig Monitor',
+		'username' => $name,
 		'embeds'   => array(array(
 			'title'       => '✅ ' . $txt['test_title'],
 			'description' => $txt['test_text'],
@@ -36,11 +40,11 @@ if (!$cfg || $cfg['webhook_url'] === '') {
 		$payload['content'] = $mention;
 		$payload['allowed_mentions'] = array('parse' => array('everyone', 'roles', 'users'));
 	}
-	$ch = curl_init($cfg['webhook_url']);
+	$ch = curl_init($cfg['webhook_url'] . '?wait=true');
 	curl_setopt_array($ch, array(
 		CURLOPT_POST => true,
 		CURLOPT_HTTPHEADER => array('Content-Type: application/json'),
-		CURLOPT_POSTFIELDS => json_encode($payload),
+		CURLOPT_POSTFIELDS => json_encode($payload, JSON_INVALID_UTF8_SUBSTITUTE),
 		CURLOPT_RETURNTRANSFER => true,
 		CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
 		CURLOPT_TIMEOUT => 15,
@@ -50,6 +54,8 @@ if (!$cfg || $cfg['webhook_url'] === '') {
 	$err  = curl_error($ch);
 	if (PHP_VERSION_ID < 80000) curl_close($ch);
 	$ok  = $code >= 200 && $code < 300;
+	// Webhook works again: end a pause set by the cron job
+	if ($ok) $app->db->query("DELETE FROM `discord_webhook_state` WHERE `server_id` = 0 AND `check_key` = 'webhook_pause'");
 	$msg = $ok ? $ui['test_ok_txt'] : strtr($ui['test_error_txt'], array('{code}' => $code, '{error}' => $err ?: (string)$res));
 }
 

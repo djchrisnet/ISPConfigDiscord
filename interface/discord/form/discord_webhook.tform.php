@@ -42,7 +42,11 @@ $form['tabs']['webhook'] = array(
 				'errmsg' => 'webhook_url_error_regex'
 			)),
 		),
-		'bot_name' => array('datatype' => 'VARCHAR', 'formtype' => 'TEXT', 'default' => 'ISPConfig Monitor', 'value' => '', 'width' => '30', 'maxlength' => '80'),
+		'bot_name' => array(
+			'datatype' => 'VARCHAR', 'formtype' => 'TEXT', 'default' => 'ISPConfig Monitor', 'value' => '', 'width' => '30', 'maxlength' => '80',
+			'filters' => array(0 => array('event' => 'SAVE', 'type' => 'TRIM')),
+			'validators' => array(0 => array('type' => 'REGEX', 'regex' => '/^(?!.*(discord|clyde)).{0,80}$/iu', 'errmsg' => 'bot_name_error_regex')),
+		),
 		'mention' => array(
 			'datatype' => 'VARCHAR', 'formtype' => 'TEXT', 'default' => '', 'value' => '', 'width' => '30', 'maxlength' => '80',
 			'filters' => array(0 => array('event' => 'SAVE', 'type' => 'TRIM')),

@@ -23,6 +23,7 @@ $wb['btn_test_txt'] = 'Send test message';
 $wb['btn_back_txt'] = 'Back';
 $wb['webhook_url_error_regex'] = 'Invalid Discord webhook URL.';
 $wb['mention_error_regex'] = 'Allowed: @everyone, @here or <@&ROLE_ID>.';
+$wb['bot_name_error_regex'] = 'Sender name: at most 80 characters, without "discord" or "clyde" (not allowed by Discord).';
 $wb['reminder_hours_error_int'] = 'Please enter a whole number.';
 $wb['test_head_txt'] = 'Discord test message';
 $wb['test_ok_txt'] = 'Test message sent.';
