@@ -1,0 +1,74 @@
+<div class='page-header'>
+	<h1><tmpl_var name="list_head_txt"></h1>
+</div>
+<p><tmpl_var name="list_desc_txt"></p>
+
+<div class="form-group">
+	<label class="col-sm-3 control-label">{tmpl_var name='active_txt'}</label>
+	<div class="col-sm-9">{tmpl_var name='active'}</div>
+</div>
+<div class="form-group">
+	<label for="webhook_url" class="col-sm-3 control-label">{tmpl_var name='webhook_url_txt'}</label>
+	<div class="col-sm-9"><input type="text" name="webhook_url" id="webhook_url" value="{tmpl_var name='webhook_url'}" class="form-control" placeholder="https://discord.com/api/webhooks/..." /></div>
+</div>
+<div class="form-group">
+	<label for="bot_name" class="col-sm-3 control-label">{tmpl_var name='bot_name_txt'}</label>
+	<div class="col-sm-9"><input type="text" name="bot_name" id="bot_name" value="{tmpl_var name='bot_name'}" class="form-control" /></div>
+</div>
+<div class="form-group">
+	<label for="mention" class="col-sm-3 control-label">{tmpl_var name='mention_txt'}</label>
+	<div class="col-sm-9"><input type="text" name="mention" id="mention" value="{tmpl_var name='mention'}" class="form-control" placeholder="{tmpl_var name='mention_placeholder_txt'}" /></div>
+</div>
+<div class="form-group">
+	<label for="language" class="col-sm-3 control-label">{tmpl_var name='language_txt'}</label>
+	<div class="col-sm-9"><select name="language" id="language" class="form-control">{tmpl_var name='language'}</select></div>
+</div>
+
+<legend>{tmpl_var name='checks_txt'}</legend>
+<div class="form-group">
+	<label class="col-sm-3 control-label">{tmpl_var name='check_services_txt'}</label>
+	<div class="col-sm-9">{tmpl_var name='check_services'}</div>
+</div>
+<div class="form-group">
+	<label class="col-sm-3 control-label">{tmpl_var name='check_raid_txt'}</label>
+	<div class="col-sm-9">{tmpl_var name='check_raid'}</div>
+</div>
+<div class="form-group">
+	<label class="col-sm-3 control-label">{tmpl_var name='check_updates_txt'}</label>
+	<div class="col-sm-9">{tmpl_var name='check_updates'}</div>
+</div>
+<div class="form-group">
+	<label class="col-sm-3 control-label">{tmpl_var name='check_disk_txt'}</label>
+	<div class="col-sm-9">{tmpl_var name='check_disk'}</div>
+</div>
+<div class="form-group">
+	<label class="col-sm-3 control-label">{tmpl_var name='check_mailq_txt'}</label>
+	<div class="col-sm-9">{tmpl_var name='check_mailq'}</div>
+</div>
+<div class="form-group">
+	<label class="col-sm-3 control-label">{tmpl_var name='check_stale_txt'}</label>
+	<div class="col-sm-9">{tmpl_var name='check_stale'}</div>
+</div>
+<div class="form-group">
+	<label class="col-sm-3 control-label">{tmpl_var name='check_ispc_txt'}</label>
+	<div class="col-sm-9">{tmpl_var name='check_ispc'}</div>
+</div>
+
+<legend>{tmpl_var name='notify_txt'}</legend>
+<div class="form-group">
+	<label class="col-sm-3 control-label">{tmpl_var name='notify_recovery_txt'}</label>
+	<div class="col-sm-9">{tmpl_var name='notify_recovery'}</div>
+</div>
+<div class="form-group">
+	<label for="reminder_hours" class="col-sm-3 control-label">{tmpl_var name='reminder_hours_txt'}</label>
+	<div class="col-sm-9"><input type="text" name="reminder_hours" id="reminder_hours" value="{tmpl_var name='reminder_hours'}" class="form-control" /></div>
+</div>
+
+<input type="hidden" name="id" value="1">
+
+<div class="clear">
+	<div class="right">
+		<button class="btn btn-default formbutton-success" type="button" value="{tmpl_var name='btn_save_txt'}" data-submit-form="pageForm" data-form-action="discord/discord_webhook_edit.php">{tmpl_var name='btn_save_txt'}</button>
+		<button class="btn btn-default formbutton-default" type="button" data-load-content="discord/discord_test.php">{tmpl_var name='btn_test_txt'}</button>
+	</div>
+</div>
