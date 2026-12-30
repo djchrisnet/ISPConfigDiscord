@@ -20,7 +20,7 @@ Languages: English, German, French, Spanish, Italian, Dutch, Portuguese, Polish.
 
 ## Requirements
 
-* ISPConfig 3.3.3 or newer (tested up to 3.4.1)
+* ISPConfig 3.3.3 or newer (tested up to 3.4.1p1)
 * PHP cURL extension
 * Install on the master server (or single server)
 
